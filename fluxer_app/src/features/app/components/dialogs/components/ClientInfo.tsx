@@ -2,11 +2,13 @@
 
 import styles from '@app/features/app/components/dialogs/components/ClientInfo.module.css';
 import Config from '@app/features/app/config/Config';
+import {ExternalLink} from '@app/features/app/components/shared/ExternalLink';
 import {UNKNOWN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {formatClientBuildInfo, getClientInfo, getClientInfoSync} from '@app/features/platform/utils/ClientInfo';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
+import {SOLQIRI_SOURCE_URL} from '@app/features/solqiri/SourceCode';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
 import {formatReleaseChannelLabel} from '@fluxer/desktop_ipc/src/DesktopLabels';
 import {msg} from '@lingui/core/macro';
@@ -92,6 +94,7 @@ export const ClientInfo = observer(() => {
 		TextCopyCommands.copy(i18n, formatClientBuildInfo(clientInfo, {unknownLabel}));
 	};
 	return (
+		<>
 		<Tooltip text={i18n._(CLICK_TO_COPY_DESCRIPTOR)} data-flx="app.client-info.tooltip">
 			<FocusRing data-flx="app.client-info.focus-ring">
 				<button type="button" onClick={onClick} className={styles.button} data-flx="app.client-info.button.click">
@@ -104,5 +107,9 @@ export const ClientInfo = observer(() => {
 				</button>
 			</FocusRing>
 		</Tooltip>
+		<ExternalLink href={SOLQIRI_SOURCE_URL} className={styles.sourceLink} data-flx="app.client-info.source-code">
+			Código-fonte (AGPL-3.0)
+		</ExternalLink>
+		</>
 	);
 });
