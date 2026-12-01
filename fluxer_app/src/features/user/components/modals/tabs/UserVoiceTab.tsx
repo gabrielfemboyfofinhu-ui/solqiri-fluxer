@@ -51,6 +51,7 @@ import {
 	findExternalProcessorForDevice,
 } from '@app/features/voice/utils/ExternalAudioProcessor';
 import {prefetchDeepFilterAssets} from '@app/features/voice/utils/noise_suppression/DeepFilter';
+import {prefetchKrispAssets} from '@app/features/voice/utils/noise_suppression/Krisp';
 import type {VoiceNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionBackends';
 import {
 	getNoiseSuppressionChoiceValues,
@@ -247,6 +248,7 @@ export const VoiceTab: React.FC<VoiceTabProps> = observer(({voiceSettings}) => {
 	}, [pttReleaseDelay, selectedPttReleaseDelay]);
 	useEffect(() => {
 		prefetchDeepFilterAssets();
+		prefetchKrispAssets();
 	}, [voiceProcessingMode]);
 	const handleInputDeviceChange = (value: string) => {
 		VoiceSettingsCommands.update({inputDeviceId: value});
@@ -729,6 +731,8 @@ export const VoiceTab: React.FC<VoiceTabProps> = observer(({voiceSettings}) => {
 						autoGainControl,
 						voiceProcessingMode,
 						stereoMicrophone: isStereoMicrophoneEnabled(),
+						vadThreshold,
+						vadAutoSensitivity,
 					}}
 					data-flx="user.voice-tab.mic-test-section"
 				/>

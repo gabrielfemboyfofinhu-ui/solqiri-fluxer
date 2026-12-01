@@ -13,6 +13,8 @@ import {
 	type VoiceInputContextLease,
 } from '@app/features/voice/engine/VoiceInputAudioContext';
 import {beginMicrophoneSession} from '@app/features/voice/utils/noise_suppression/DeepFilter';
+import {prefetchKrispAssets} from '@app/features/voice/utils/noise_suppression/Krisp';
+import {getLocalSpeakingThresholdRms} from '@app/features/voice/engine/VoiceSpeakingThreshold';
 import NoiseSuppressionAvailability from '@app/features/voice/utils/noise_suppression/NoiseSuppressionAvailability';
 import type {VoiceNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionBackends';
 import {readRequestedNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionRuntime';
@@ -22,6 +24,7 @@ import {
 	type VoiceProcessingMode,
 } from '@app/features/voice/utils/VoiceProcessingProfile';
 import {boostedVoiceVolumePercentToTrackVolume} from '@app/features/voice/utils/VoiceVolumeUtils';
+import Keybind from '@app/features/input/state/InputKeybind';
 import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 
 const logger = new Logger('useMicTest');
@@ -37,6 +40,8 @@ export interface MicTestSettings {
 	autoGainControl: boolean;
 	voiceProcessingMode: VoiceProcessingMode;
 	stereoMicrophone: boolean;
+	vadThreshold: number;
+	vadAutoSensitivity: boolean;
 }
 
 function readEffectiveNoiseSuppressionBackend(): VoiceNoiseSuppressionBackend {
@@ -52,6 +57,8 @@ export const useMicTest = (settings: MicTestSettings) => {
 	const [isStarting, setIsStarting] = useState(false);
 	const [level, setLevel] = useState(0);
 	const [peakLevel, setPeakLevel] = useState(0);
+	const [gateOpen, setGateOpen] = useState<boolean | null>(null);
+	const [thresholdLevel, setThresholdLevel] = useState<number | null>(null);
 	const inputLeaseRef = useRef<VoiceInputContextLease | null>(null);
 	const inputVolumeRef = useRef(settings.inputVolume);
 	const graphRef = useRef<MicTestAudioGraph | null>(null);
@@ -92,21 +99,34 @@ export const useMicTest = (settings: MicTestSettings) => {
 		],
 	);
 	const updateLevel = useCallback(() => {
-		if (!graphRef.current || !timeDomainDataRef.current) {
+		if (!graphRef.current) {
 			animationFrameRef.current = requestAnimationFrame(updateLevel);
 			return;
 		}
-		graphRef.current.analyser.getFloatTimeDomainData(timeDomainDataRef.current);
-		let sumOfSquares = 0;
-		for (let i = 0; i < timeDomainDataRef.current.length; i++) {
-			const sample = timeDomainDataRef.current[i];
-			sumOfSquares += sample * sample;
-		}
-		const rms = Math.sqrt(sumOfSquares / timeDomainDataRef.current.length);
 		const MIN_DB = -60;
 		const MAX_DB = 0;
-		const db = 20 * Math.log10(Math.max(rms, 1e-10));
-		const normalized = Math.max(0, Math.min(1, (db - MIN_DB) / (MAX_DB - MIN_DB)));
+		const rmsToNormalized = (rms: number) => {
+			const db = 20 * Math.log10(Math.max(rms, 1e-10));
+			return Math.max(0, Math.min(1, (db - MIN_DB) / (MAX_DB - MIN_DB)));
+		};
+		const gateLevel = graphRef.current.readGateState?.() ?? null;
+		let rms = 0;
+		if (gateLevel) {
+			rms = gateLevel.rms;
+			setGateOpen(gateLevel.open);
+			setThresholdLevel(rmsToNormalized(gateLevel.thresholdRms));
+		} else if (timeDomainDataRef.current) {
+			graphRef.current.analyser.getFloatTimeDomainData(timeDomainDataRef.current);
+			let sumOfSquares = 0;
+			for (let i = 0; i < timeDomainDataRef.current.length; i++) {
+				const sample = timeDomainDataRef.current[i];
+				sumOfSquares += sample * sample;
+			}
+			rms = Math.sqrt(sumOfSquares / timeDomainDataRef.current.length);
+			setGateOpen(null);
+			setThresholdLevel(null);
+		}
+		const normalized = rmsToNormalized(rms);
 		const nextPeak = Math.max(normalized, Math.max(0, peakLevelRef.current - 0.006));
 		peakLevelRef.current = nextPeak;
 		setLevel(normalized);
@@ -148,6 +168,8 @@ export const useMicTest = (settings: MicTestSettings) => {
 		setIsTesting(false);
 		setLevel(0);
 		setPeakLevel(0);
+		setGateOpen(null);
+		setThresholdLevel(null);
 	}, []);
 	const start = useCallback(async () => {
 		if (isStartingRef.current) return;
@@ -164,6 +186,7 @@ export const useMicTest = (settings: MicTestSettings) => {
 		setIsStarting(true);
 		try {
 			beginMicrophoneSession(controller.signal);
+			prefetchKrispAssets();
 			const nativeResult = await ensureMacPermission('microphone', {behavior: 'interactive'});
 			if (!isCurrent()) return;
 			switch (nativeResult) {
@@ -239,9 +262,12 @@ export const useMicTest = (settings: MicTestSettings) => {
 					backend: resolveVoiceProcessing(settings, readEffectiveNoiseSuppressionBackend(), false)
 						.noiseSuppressionBackend,
 					inputVolumePercent: inputVolumeRef.current,
-					gateEnabled: false,
-					gateAuto: true,
-					gateThresholdRms: 0,
+					gateEnabled:
+						settings.voiceProcessingMode !== 'studio' &&
+						Keybind.transmitMode === 'voice_activity' &&
+						!profile.stereoCapture,
+					gateAuto: settings.voiceProcessingMode !== 'custom' || settings.vadAutoSensitivity,
+					gateThresholdRms: getLocalSpeakingThresholdRms(settings.vadThreshold),
 				}),
 				outputGain: boostedVoiceVolumePercentToTrackVolume(settings.outputVolume),
 				playbackTarget,
@@ -329,6 +355,8 @@ export const useMicTest = (settings: MicTestSettings) => {
 		isStarting,
 		level,
 		peakLevel,
+		gateOpen,
+		thresholdLevel,
 		monitorDelayMs: Math.round(MIC_TEST_MONITOR_DELAY_SECONDS * 1000),
 		start,
 		stop,

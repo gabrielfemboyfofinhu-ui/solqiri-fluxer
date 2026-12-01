@@ -7,7 +7,7 @@ import styles from '@app/features/user/components/modals/tabs/components/MicTest
 import type {MicTestSettings} from '@app/features/user/components/modals/tabs/hooks/useMicTest';
 import {useMicTest} from '@app/features/user/components/modals/tabs/hooks/useMicTest';
 import {msg} from '@lingui/core/macro';
-import {useLingui} from '@lingui/react/macro';
+import {Trans, useLingui} from '@lingui/react/macro';
 import {PlayIcon, StopIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -21,11 +21,26 @@ interface MicTestSectionProps {
 
 export const MicTestSection: React.FC<MicTestSectionProps> = observer(({settings}) => {
 	const {i18n} = useLingui();
-	const {isTesting, isStarting, level, start, stop} = useMicTest(settings);
+	const {isTesting, isStarting, level, gateOpen, thresholdLevel, start, stop} = useMicTest(settings);
 	return (
 		<div className={styles.bar} data-active={isTesting ? 'true' : 'false'} data-flx="user.mic-test-section.bar">
 			<div className={styles.meter} data-flx="user.mic-test-section.meter">
-				<AudioLevelMeter level={isTesting ? level : 0} data-flx="user.mic-test-section.audio-level-meter" />
+				<AudioLevelMeter
+					level={isTesting ? level : 0}
+					threshold={isTesting ? thresholdLevel : null}
+					gateOpen={isTesting ? gateOpen : null}
+					data-flx="user.mic-test-section.audio-level-meter"
+				/>
+				{isTesting && gateOpen !== null && (
+					<div
+						className={styles.gateStatus}
+						data-active={gateOpen ? 'true' : 'false'}
+						data-flx="user.mic-test-section.gate-status"
+					>
+						<span className={styles.gateDot} data-flx="user.mic-test-section.gate-dot" />
+						<Trans>{gateOpen ? 'Microphone: transmitting' : 'Microphone: blocked by gate'}</Trans>
+					</div>
+				)}
 			</div>
 
 			<Button

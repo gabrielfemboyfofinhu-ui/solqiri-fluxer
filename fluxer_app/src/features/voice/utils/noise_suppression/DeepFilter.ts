@@ -10,6 +10,7 @@ import NoiseSuppressionAvailability, {
 	type NoiseSuppressionFailureReason,
 } from '@app/features/voice/utils/noise_suppression/NoiseSuppressionAvailability';
 import {getNoiseSuppressionBackendDescriptor} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionBackends';
+import {prefetchKrispAssets} from '@app/features/voice/utils/noise_suppression/Krisp';
 import {readRequestedNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionRuntime';
 import {getActiveVoiceProcessingMode} from '@app/features/voice/utils/VoiceProcessingProfile';
 
@@ -576,6 +577,7 @@ async function warmDeepFilterNode(signal?: AbortSignal): Promise<void> {
 export function beginMicrophoneSession(signal?: AbortSignal): void {
 	NoiseSuppressionAvailability.releaseExpiredFailures(Date.now());
 	prefetchDeepFilterAssets();
+	prefetchKrispAssets();
 	if (!isDeepFilterRequested() || NoiseSuppressionAvailability.failures.get('deep_filter')?.active) return;
 	const warmup = warmDeepFilterNode(signal);
 	microphoneSessionWarmup = warmup;

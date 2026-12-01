@@ -8,11 +8,12 @@ export const VOICE_NOISE_SUPPRESSION_BACKENDS = [
 	'rnnoise',
 	'gtcrn',
 	'deep_filter',
+	'krisp',
 ] as const;
 
 export type VoiceNoiseSuppressionBackend = (typeof VOICE_NOISE_SUPPRESSION_BACKENDS)[number];
 
-type NoiseSuppressionEngine = 'passthrough' | 'constraint' | 'worklet' | 'deep_filter';
+type NoiseSuppressionEngine = 'passthrough' | 'constraint' | 'worklet' | 'deep_filter' | 'krisp';
 
 export interface NoiseSuppressionBackendDescriptor {
 	id: VoiceNoiseSuppressionBackend;
@@ -87,6 +88,15 @@ const DESCRIPTORS: Readonly<Record<VoiceNoiseSuppressionBackend, NoiseSuppressio
 		supportedSampleRates: [44100, 48000],
 		requiresWasmSimd: true,
 		usesSuppressionStrength: true,
+	},
+	krisp: {
+		id: 'krisp',
+		engine: 'krisp',
+		browserNoiseSuppression: false,
+		preservesInputChannels: false,
+		supportedSampleRates: null,
+		requiresWasmSimd: false,
+		usesSuppressionStrength: false,
 	},
 };
 

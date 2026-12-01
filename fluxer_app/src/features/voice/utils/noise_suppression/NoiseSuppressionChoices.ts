@@ -3,6 +3,7 @@
 import * as VoiceSettingsCommands from '@app/features/voice/commands/VoiceSettingsCommands';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
 import {prefetchDeepFilterAssets} from '@app/features/voice/utils/noise_suppression/DeepFilter';
+import {prefetchKrispAssets} from '@app/features/voice/utils/noise_suppression/Krisp';
 import NoiseSuppressionAvailability from '@app/features/voice/utils/noise_suppression/NoiseSuppressionAvailability';
 import {
 	isNoiseSuppressionBackendSupported,
@@ -31,6 +32,7 @@ export function setNoiseSuppressionChoice(backend: VoiceNoiseSuppressionBackend)
 	NoiseSuppressionAvailability.clearBackendFailure(backend);
 	VoiceSettingsCommands.update({noiseSuppressionBackend: backend});
 	prefetchDeepFilterAssets();
+	prefetchKrispAssets();
 }
 
 export function isStereoMicrophoneChoiceAvailable(deviceLabel: string | null): boolean {

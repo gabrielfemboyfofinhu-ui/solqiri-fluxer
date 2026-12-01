@@ -7,11 +7,14 @@ import {
 	VoiceInputGraph,
 } from '@app/features/voice/utils/VoiceInputProcessor';
 
+import type {VoiceInputLevel} from '@app/features/voice/utils/VoiceActivityGate';
+
 export interface MicTestAudioGraph {
 	analyser: AnalyserNode;
 	outputGain: GainNode;
 	softClipOutput: AudioNode;
 	playbackTarget: AudioNode;
+	readGateState: () => VoiceInputLevel | null;
 	configure: () => Promise<void>;
 	dispose: () => void;
 }
@@ -39,7 +42,10 @@ export function createMicTestAudioGraph({
 }: CreateMicTestAudioGraphOptions): MicTestAudioGraph {
 	signal.throwIfAborted();
 	const audioContext = source.context as AudioContext;
-	const inputGraph = new VoiceInputGraph(audioContext, channelCount, resolveConfig);
+	const gateLevelRef = {current: null as VoiceInputLevel | null};
+	const inputGraph = new VoiceInputGraph(audioContext, channelCount, resolveConfig, (level) => {
+		gateLevelRef.current = level;
+	});
 	inputGraph.setSourceNode(sourceTrack, source);
 	const analyser = audioContext.createAnalyser();
 	const delay = audioContext.createDelay(Math.max(1, playbackDelaySeconds + 0.25));
@@ -77,6 +83,7 @@ export function createMicTestAudioGraph({
 		outputGain: outputGainNode,
 		softClipOutput,
 		playbackTarget,
+		readGateState: () => gateLevelRef.current,
 		configure: () => inputGraph.configure(),
 		dispose,
 	};

@@ -4,6 +4,7 @@ import * as Modal from '@app/features/app/components/dialogs/Modal';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import type {ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
+import {Slider} from '@app/features/ui/components/Slider';
 import {RadioGroup, type RadioOption} from '@app/features/ui/radio_group/RadioGroup';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
 import * as VoiceSettingsCommands from '@app/features/voice/commands/VoiceSettingsCommands';
@@ -29,7 +30,7 @@ import {
 import {getActiveVoiceProcessingMode, type VoiceProcessingMode} from '@app/features/voice/utils/VoiceProcessingProfile';
 import {CUSTOM_DESCRIPTOR_2 as CUSTOM_DESCRIPTOR} from '@app/features/voice/utils/VoiceSharedMessageDescriptors';
 import {msg} from '@lingui/core/macro';
-import {useLingui} from '@lingui/react/macro';
+import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 
 const FOCUSED_VOICE_OPTION_DESCRIPTION_DESCRIPTOR = msg({
@@ -66,6 +67,8 @@ export const AudioProcessingModal = observer(() => {
 	const mode = getActiveVoiceProcessingMode(VoiceSettings);
 	const noiseSuppressionChoice = getSelectedNoiseSuppressionChoice();
 	const noiseSuppressionFallbackMessage = getNoiseSuppressionFallbackMessage(i18n);
+	const vadThreshold = VoiceSettings.getVadThreshold();
+	const vadAutoSensitivity = VoiceSettings.getVadAutoSensitivity();
 	const modeOptions: Array<RadioOption<VoiceProcessingMode>> = [
 		{
 			value: 'voice',
@@ -130,6 +133,27 @@ export const AudioProcessingModal = observer(() => {
 								dataFlx="voice.voice-connection-status.audio-processing-modal.select.set-noise-suppression-method"
 								data-flx="voice.voice-connection-status.audio-processing-modal.compact-select-row.set-noise-suppression-method"
 							/>
+							<Switch
+								label={<Trans>Auto-set activity threshold</Trans>}
+								value={vadAutoSensitivity}
+								onChange={(value) => VoiceSettingsCommands.update({vadAutoSensitivity: value})}
+								ariaLabel="Auto-set activity threshold"
+								data-flx="voice.voice-connection-status.audio-processing-modal.switch.vad-auto"
+							/>
+							{!vadAutoSensitivity && (
+								<div className={styles.nsOptions} data-flx="voice.voice-connection-status.audio-processing-modal.vad-slider">
+									<Slider
+										value={vadThreshold}
+										defaultValue={vadThreshold}
+										factoryDefaultValue={50}
+										minValue={0}
+										maxValue={100}
+										step={1}
+										onValueChange={(value) => VoiceSettingsCommands.update({vadThreshold: value})}
+										data-flx="voice.voice-connection-status.audio-processing-modal.slider.vad-threshold"
+									/>
+								</div>
+							)}
 							<Switch
 								label={i18n._(VOICE_ECHO_CANCELLATION_DESCRIPTOR)}
 								description={i18n._(STOPS_YOUR_SPEAKERS_FROM_LOOPING_BACK_INTO_YOUR_DESCRIPTOR)}

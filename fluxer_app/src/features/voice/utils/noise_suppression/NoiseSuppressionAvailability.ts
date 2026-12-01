@@ -8,6 +8,8 @@ import {makeAutoObservable} from 'mobx';
 
 type DeepFilterAssetState = 'idle' | 'loading' | 'ready';
 
+export type KrispAssetState = 'idle' | 'loading' | 'ready' | 'unavailable';
+
 export type NoiseSuppressionFailureReason = 'assets' | 'model_encoding' | 'build' | 'runtime' | 'sample_rate';
 
 type NoiseSuppressionFallback = 'loading' | 'failed';
@@ -24,6 +26,7 @@ const FAILURE_BACKOFF_MAX_MS = 15 * 60_000;
 
 class NoiseSuppressionAvailability {
 	deepFilterAssets: DeepFilterAssetState = 'idle';
+	krispAssets: KrispAssetState = 'idle';
 	failures = new Map<VoiceNoiseSuppressionBackend, NoiseSuppressionFailure>();
 	inputContextRate: number | null = null;
 	voiceInputGraphUnavailable = false;
@@ -58,21 +61,27 @@ class NoiseSuppressionAvailability {
 	isBackendUsable(backend: VoiceNoiseSuppressionBackend): boolean {
 		if (this.failures.get(backend)?.active) return false;
 		const descriptor = getNoiseSuppressionBackendDescriptor(backend);
-		if (descriptor.engine === 'worklet' || descriptor.engine === 'deep_filter') {
+		if (descriptor.engine === 'worklet' || descriptor.engine === 'deep_filter' || descriptor.engine === 'krisp') {
 			if (this.voiceInputGraphUnavailable) return false;
 			const rates = descriptor.supportedSampleRates;
 			if (this.inputContextRate !== null && rates !== null && !rates.includes(this.inputContextRate)) return false;
 		}
-		return backend !== 'deep_filter' || this.deepFilterAssets === 'ready';
+		if (backend === 'deep_filter') return this.deepFilterAssets === 'ready';
+		if (backend === 'krisp') return this.krispAssets === 'ready';
+		return true;
 	}
 
 	resolveEffectiveBackend(requested: VoiceNoiseSuppressionBackend): VoiceNoiseSuppressionBackend {
-		return this.isBackendUsable(requested) ? requested : 'standard';
+		if (this.isBackendUsable(requested)) return requested;
+		if (requested === 'krisp') return 'rnnoise';
+		return 'standard';
 	}
 
 	getFallback(requested: VoiceNoiseSuppressionBackend): NoiseSuppressionFallback | null {
 		if (this.failures.get(requested)?.active) return 'failed';
 		if (requested === 'deep_filter' && this.deepFilterAssets !== 'ready') return 'loading';
+		if (requested === 'krisp' && this.krispAssets === 'loading') return 'loading';
+		if (requested === 'krisp' && this.krispAssets !== 'ready') return 'failed';
 		if (!this.isBackendUsable(requested)) return 'failed';
 		return null;
 	}
@@ -107,6 +116,12 @@ class NoiseSuppressionAvailability {
 	setDeepFilterAssetState(state: DeepFilterAssetState): void {
 		if (this.deepFilterAssets === state) return;
 		this.deepFilterAssets = state;
+		this.notifyListeners();
+	}
+
+	setKrispAssetState(state: KrispAssetState): void {
+		if (this.krispAssets === state) return;
+		this.krispAssets = state;
 		this.notifyListeners();
 	}
 

@@ -16,6 +16,7 @@ import {
 	hasIdleDeepFilterNode,
 	reportVoiceInputLevel,
 } from '@app/features/voice/utils/noise_suppression/DeepFilter';
+import {createKrispFilterNode} from '@app/features/voice/utils/noise_suppression/Krisp';
 import NoiseSuppressionAvailability from '@app/features/voice/utils/noise_suppression/NoiseSuppressionAvailability';
 import {
 	getNoiseSuppressionBackendDescriptor,
@@ -78,7 +79,7 @@ function resolveVoiceInputConfig(): VoiceInputConfig {
 	};
 }
 
-type SuppressionSlotKey = 'passthrough' | 'deep_filter' | NoiseSuppressionWorkletBackend;
+type SuppressionSlotKey = 'passthrough' | 'deep_filter' | 'krisp' | NoiseSuppressionWorkletBackend;
 
 interface SuppressionSlot {
 	readonly key: SuppressionSlotKey;
@@ -197,6 +198,10 @@ export class VoiceInputGraph {
 		return this.level.open;
 	}
 
+	readGateState(): VoiceInputLevel | null {
+		return this.level;
+	}
+
 	configure(): Promise<void> {
 		if (this.disposed) return Promise.resolve();
 		this.configureDirty = true;
@@ -240,6 +245,7 @@ export class VoiceInputGraph {
 		if (this.channelCount === 2) return 'passthrough';
 		const engine = getNoiseSuppressionBackendDescriptor(backend).engine;
 		if (engine === 'deep_filter') return 'deep_filter';
+		if (engine === 'krisp') return 'krisp';
 		if (engine === 'worklet') return backend as NoiseSuppressionWorkletBackend;
 		return 'passthrough';
 	}
@@ -329,10 +335,13 @@ export class VoiceInputGraph {
 	private async buildSlot(key: SuppressionSlotKey): Promise<SuppressionSlot | null> {
 		if (key === 'passthrough') return this.createPassthroughSlot(0);
 		try {
-			return key === 'deep_filter' ? await this.buildDeepFilterSlot() : await this.buildWorkletSlot(key);
+			if (key === 'deep_filter') return await this.buildDeepFilterSlot();
+			if (key === 'krisp') return await this.buildKrispSlot();
+			return await this.buildWorkletSlot(key as NoiseSuppressionWorkletBackend);
 		} catch (error) {
 			if (!this.disposed && !isAbortError(error)) {
 				logger.warn('Noise suppression could not start; keeping the current voice input chain', {backend: key, error});
+				if (key === 'krisp') NoiseSuppressionAvailability.markBackendFailed('krisp', 'build', Date.now());
 			}
 			return null;
 		}
@@ -371,6 +380,35 @@ export class VoiceInputGraph {
 		}
 		if (lease.builtOverLiveSource) this.recreateSource();
 		return {key: 'deep_filter', output, dispose};
+	}
+
+	private async buildKrispSlot(): Promise<SuppressionSlot> {
+		const signal = this.buildController.signal;
+		const handle = await createKrispFilterNode(this.context, signal, {
+			onRuntimeFailure: (error) => {
+				logger.warn('Krisp filter failed while running; using RNNoise', {error});
+				NoiseSuppressionAvailability.markBackendFailed('krisp', 'runtime', Date.now());
+				void this.configure();
+			},
+		});
+		const output = this.context.createGain();
+		output.gain.value = 0;
+		this.inputMix.connect(handle.node);
+		handle.node.connect(output);
+		await handle.ready;
+		if (this.disposed) {
+			handle.dispose();
+			throw new DOMException('Voice input graph disposed', 'AbortError');
+		}
+		return {
+			key: 'krisp',
+			output,
+			dispose: () => {
+				disconnectEdge(this.inputMix, handle.node);
+				output.disconnect();
+				handle.dispose();
+			},
+		};
 	}
 
 	private async buildWorkletSlot(backend: NoiseSuppressionWorkletBackend): Promise<SuppressionSlot> {

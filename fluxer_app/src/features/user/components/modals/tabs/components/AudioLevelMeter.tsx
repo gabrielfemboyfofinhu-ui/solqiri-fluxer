@@ -7,6 +7,8 @@ import {useMemo} from 'react';
 
 interface AudioLevelMeterProps {
 	level: number;
+	threshold?: number | null;
+	gateOpen?: boolean | null;
 }
 
 const BAR_COUNT = 20;
@@ -27,7 +29,7 @@ function makeActiveBarStyle(index: number): AudioLevelBarStyle {
 	};
 }
 
-export function AudioLevelMeter({level, className, ...rest}: AudioLevelMeterProps & HTMLAttributes<HTMLDivElement>) {
+export function AudioLevelMeter({level, threshold, className, ...rest}: AudioLevelMeterProps & HTMLAttributes<HTMLDivElement>) {
 	const bars = useMemo(() => {
 		const clampedLevel = Math.min(1, Math.max(0, level));
 		return Array.from({length: BAR_COUNT}, (_, index) => {
@@ -40,6 +42,7 @@ export function AudioLevelMeter({level, className, ...rest}: AudioLevelMeterProp
 			};
 		});
 	}, [level]);
+	const clampedThreshold = threshold != null ? Math.min(1, Math.max(0, threshold)) : null;
 	return (
 		<div className={clsx(styles.track, className)} data-flx="user.audio-level-meter.track" {...rest}>
 			{bars.map((bar, index) => (
@@ -51,6 +54,14 @@ export function AudioLevelMeter({level, className, ...rest}: AudioLevelMeterProp
 					data-flx={`user.audio-level-meter.bar--${index}`}
 				/>
 			))}
+			{clampedThreshold !== null && (
+				<span
+					className={styles.threshold}
+					style={{left: `${clampedThreshold * 100}%`}}
+					data-flx="user.audio-level-meter.threshold"
+					aria-hidden="true"
+				/>
+			)}
 		</div>
 	);
 }
